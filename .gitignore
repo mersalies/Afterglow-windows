@@ -1,8 +1,17 @@
 # makepkg output
 *.pkg.tar.zst
-pkg/
-src/
+/pkg/
+/src/
+
+# Windows build (see windows/README.md)
+/windows/build/
+/windows/dist/
+qmldir
 
 # generated
 graphify-out/
 __pycache__/
+
+# local tooling
+aqtinstall.log
+.claude/

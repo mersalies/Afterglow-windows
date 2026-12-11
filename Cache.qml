@@ -18,12 +18,20 @@ Singleton {
 
     function limitBytes(mb) { return Math.max(10, mb) * 1048576; }
 
-    // Shell snippet: keep folder $1 under $2 bytes, newest files kept. For the
-    // fetch scripts, which call it right after touching the file they use.
-    readonly property string pruneFn:
-        'prune() { t=0; ls -t "$1" 2>/dev/null | grep -v "\\.part$" | while read -r f; do ' +
-        's=$(stat -c %s "$1/$f" 2>/dev/null || echo 0); t=$((t+s)); ' +
-        '[ "$t" -gt "$2" ] && rm -f "$1/$f"; done; }; '
+    // File chores (cache limits, downloads, covers, lyrics files) go through
+    // fsutil.py, the same on Linux and Windows: no POSIX shell needed.
+    function fs(args) { return ["python3", "-I", Quickshell.shellDir + "/fsutil.py"].concat(args); }
+
+    // Paths and file:// URLs on both systems ("/home/…" and "C:/Users/…").
+    function isPath(p) { return /^(\/|[A-Za-z]:[\\\/])/.test(p || ""); }
+    function fileUrl(p) {
+        p = String(p).replace(/\\/g, "/");
+        return "file://" + (p.startsWith("/") ? "" : "/") + p;
+    }
+    function urlPath(u) {
+        if (!String(u).startsWith("file://")) return "";
+        return decodeURIComponent(String(u).slice(7)).replace(/^\/([A-Za-z]:)/, "$1");
+    }
 
     function measure() {
         du.running = false;
@@ -32,7 +40,7 @@ Singleton {
 
     Process {
         id: du
-        command: ["sh", "-c", 'cd "$1" 2>/dev/null || exit 0; for d in clips audio art; do printf "%s %s\\n" "$d" "$(du -sb "$d" 2>/dev/null | cut -f1)"; done', "sh", root.dir]
+        command: root.fs(["measure", root.dir])
         stdout: SplitParser {
             onRead: line => {
                 const [name, bytes] = line.split(" ");
@@ -49,9 +57,8 @@ Singleton {
     Process {
         id: pruner
         // Also sweeps downloads that were abandoned half-way (older than an hour).
-        command: ["sh", "-c", root.pruneFn + 'find "$1/clips" "$1/audio" "$1/art" -name "*.part*" -mmin +60 -delete 2>/dev/null; '
-                  + 'prune "$1/clips" "$2"; prune "$1/audio" "$3"; prune "$1/art" "$4"', "sh", root.dir,
-                  String(root.limitBytes(Config.clipCacheMB)), String(root.limitBytes(Config.audioCacheMB)), String(root.limitBytes(Config.artCacheMB))]
+        command: root.fs(["prune", root.dir,
+                  String(root.limitBytes(Config.clipCacheMB)), String(root.limitBytes(Config.audioCacheMB)), String(root.limitBytes(Config.artCacheMB))])
         onExited: root.measure()
     }
 
@@ -79,7 +86,7 @@ Singleton {
     function clear() { clearer.running = false; clearer.running = true; }
     Process {
         id: clearer
-        command: ["sh", "-c", 'rm -rf "$1/clips" "$1/audio" "$1/art"; mkdir -p "$1/clips" "$1/audio" "$1/art"', "sh", root.dir]
+        command: root.fs(["clear", root.dir])
         onExited: {
             root.measure();
             Spotify.say("Кэш очищен");

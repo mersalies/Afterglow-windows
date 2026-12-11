@@ -11,10 +11,12 @@ Exit codes: 0 ok, 2 not signed in, 1 any other failure (message on stderr).
 
 import base64
 import hashlib
+import html
 import http.server
 import json
 import os
 import secrets
+import ssl
 import subprocess
 import sys
 import time
@@ -40,9 +42,29 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Afterglow</title>
 <div style="text-align:center"><h1 style="font-weight:600">{title}</h1><p style="opacity:.7">{text}</p></div>"""
 
 
+class AuthError(Exception):
+    pass
+
+
 def fail(msg, code=1):
     print(msg, file=sys.stderr)
     sys.exit(code)
+
+
+def _urlopen(req):
+    # Windows installs root certificates on first use by its own TLS stack, so
+    # Python can fail on a root that is not there yet: retry with certifi's
+    # bundle if it is installed.
+    try:
+        return urllib.request.urlopen(req, timeout=15)
+    except urllib.error.URLError as e:
+        if not isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError):
+            raise
+        try:
+            import certifi
+        except ImportError:
+            raise e
+        return urllib.request.urlopen(req, timeout=15, context=ssl.create_default_context(cafile=certifi.where()))
 
 
 def post_token(params):
@@ -50,12 +72,12 @@ def post_token(params):
     req = urllib.request.Request("https://accounts.spotify.com/api/token", data=data,
                                  headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with _urlopen(req) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        fail(f"Spotify отказал: {e.code} {e.read().decode(errors='replace')}")
+        raise AuthError(f"Spotify отказал: {e.code} {e.read().decode(errors='replace')}")
     except OSError as e:
-        fail(f"Нет связи со Spotify: {e}")
+        raise AuthError(f"Нет связи со Spotify: {e}")
 
 
 def save(client_id, tok, old_refresh=None):
@@ -70,6 +92,18 @@ def save(client_id, tok, old_refresh=None):
     with os.fdopen(fd, "w") as f:
         json.dump(data, f)
     return data
+
+
+def open_browser(url):
+    # xdg-open on Linux; the default browser elsewhere (Windows has no xdg-open).
+    if sys.platform.startswith("linux"):
+        try:
+            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    import webbrowser
+    webbrowser.open(url)
 
 
 def login(client_id):
@@ -90,17 +124,34 @@ def login(client_id):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if urllib.parse.urlparse(self.path).path != "/callback":
+                self.send_response(404)
+                self.end_headers()
+                return
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             ok = q.get("state", [""])[0] == state and "code" in q
             if ok:
-                result["code"] = q["code"][0]
+                # Swap the code for tokens before telling the browser it worked.
+                try:
+                    save(client_id, post_token({
+                        "grant_type": "authorization_code",
+                        "code": q["code"][0],
+                        "redirect_uri": REDIRECT_URI,
+                        "client_id": client_id,
+                        "code_verifier": verifier,
+                    }))
+                    result["ok"] = True
+                except (AuthError, OSError, KeyError) as e:
+                    ok = False
+                    result["error"] = str(e)
             else:
-                result["error"] = q.get("error", ["неверный ответ"])[0]
+                result["error"] = "Spotify ответил: " + q.get("error", ["неверный ответ"])[0]
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             page = PAGE.format(title="Spotify подключён" if ok else "Не получилось",
                                text="Можно закрыть вкладку и вернуться в Afterglow." if ok
-                               else "Spotify ответил: " + result["error"])
+                               else html.escape(result["error"]))
             self.wfile.write(page.encode())
 
         def log_message(self, *args):
@@ -111,22 +162,14 @@ def login(client_id):
     except OSError:
         fail(f"Порт {REDIRECT_PORT} занят, закрой то, что его держит, и попробуй снова")
     server.timeout = 180
-    subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open_browser(url)
     deadline = time.time() + 180
     while not result and time.time() < deadline:
         server.handle_request()
     server.server_close()
 
-    if "code" not in result:
-        fail("Вход отменён: " + result.get("error", "время ожидания вышло"))
-    tok = post_token({
-        "grant_type": "authorization_code",
-        "code": result["code"],
-        "redirect_uri": REDIRECT_URI,
-        "client_id": client_id,
-        "code_verifier": verifier,
-    })
-    save(client_id, tok)
+    if not result.get("ok"):
+        fail(result.get("error", "Вход отменён: время ожидания вышло"))
     print("ok")
 
 
@@ -139,11 +182,14 @@ def token():
     if data["expires_at"] <= time.time():
         if not data.get("refresh_token"):
             fail("не выполнен вход", 2)
-        tok = post_token({
-            "grant_type": "refresh_token",
-            "refresh_token": data["refresh_token"],
-            "client_id": data["client_id"],
-        })
+        try:
+            tok = post_token({
+                "grant_type": "refresh_token",
+                "refresh_token": data["refresh_token"],
+                "client_id": data["client_id"],
+            })
+        except AuthError as e:
+            fail(str(e))
         data = save(data["client_id"], tok, data["refresh_token"])
     print(data["access_token"])
 

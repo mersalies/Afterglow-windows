@@ -48,10 +48,16 @@ Singleton {
         ""
     ].join("\n")
 
+    // Linux: cava on PipeWire. Windows: the Afterglow host itself in spectrum mode
+    // (WASAPI loopback of the default output), which prints the same raw ASCII frames.
+    readonly property bool windows: Qt.platform.os === "windows"
+
     Process {
         id: cava
         running: root.wanted
-        command: ["sh", "-c", 'printf "%s" "$1" > "$2" && exec cava -p "$2"', "sh", root.conf, root.confPath]
+        command: root.windows
+            ? [Quickshell.env("AFTERGLOW_EXE"), "--spectrum", String(root.bars)]
+            : ["sh", "-c", 'printf "%s" "$1" > "$2" && exec cava -p "$2"', "sh", root.conf, root.confPath]
         stdout: SplitParser {
             onRead: line => {
                 const parts = line.split(";");

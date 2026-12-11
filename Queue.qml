@@ -256,7 +256,9 @@ Singleton {
             const id = String(p.metadata?.["mpris:trackid"] ?? "");
             const url = String(p.metadata?.["xesam:url"] ?? "");
             const m = id.match(/spotify\/track\/(\w+)/) || url.match(/open\.spotify\.com\/track\/(\w+)/);
-            const uri = m ? "spotify:track:" + m[1] : "";
+            // Windows media sessions carry no track id: fall back to the title.
+            const uri = m ? "spotify:track:" + m[1]
+                : (!id && !url && p.trackTitle && p.trackTitle === root.current.title ? root.current.uri : "");
             if (uri === root.current.uri) {
                 matched = true;
                 if (p.length > 0 && p.position >= p.length - 2.5) nearEnd = true;

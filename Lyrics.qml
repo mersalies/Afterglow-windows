@@ -103,7 +103,7 @@ Singleton {
     function fromFolder(t, done) {
         const want = [norm(t.artist + t.title), norm(t.first + t.title), norm(t.first + t.clean),
                       norm(t.title), norm(t.clean)];
-        run(["sh", "-c", 'mkdir -p "$1"; find -L "$1" -maxdepth 3 -type f \\( -iname "*.lrc" -o -iname "*.txt" \\)', "sh", folder], text => {
+        run(Cache.fs(["lyrics-list", folder]), text => {
             const files = text.split("\n").filter(f => f);
             const name = f => norm(f.slice(f.lastIndexOf("/") + 1).replace(/\.(lrc|txt)$/i, ""));
             let hit = "";
@@ -112,7 +112,7 @@ Singleton {
                 if (hit) break;
             }
             if (!hit) { done(null); return; }
-            run(["cat", hit], body => done(/\[\d+:\d+(\.\d+)?\]/.test(body) ? { synced: body } : { plain: body }));
+            run(Cache.fs(["cat", hit]), body => done(/\[\d+:\d+(\.\d+)?\]/.test(body) ? { synced: body } : { plain: body }));
         });
     }
 

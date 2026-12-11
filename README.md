@@ -129,6 +129,8 @@ systemctl --user enable --now spotifyd
 makepkg -si
 ```
 
+На Windows: см. [windows/README.md](windows/README.md) (`.\windows\build.ps1`).
+
 Запуск: `afterglow` или «Afterglow» в лаунчере приложений.
 
 ### Автозапуск

@@ -54,16 +54,8 @@ Singleton {
     // YouTube throttles single-stream downloads; 512K chunks over 8 connections cut
     // a typical track from ~20 s to ~7 s. `alt` is the fallback format for a retry.
     function fetchCommand(url, alt) {
-        return ["sh", "-c", Cache.pruneFn +
-            'dir="$1"; id="$2"; mkdir -p "$dir"; ' +
-            'f=$(ls "$dir/$id".* 2>/dev/null | grep -v "\\.part$" | head -1); ' +
-            'if [ -z "$f" ]; then yt-dlp --no-warnings -q --no-playlist ${5:+--cookies-from-browser "$5"} -N 8 --http-chunk-size 512K -f "$4" -o "$dir/$id.%(ext)s" "$3" || exit 1; ' +
-            'f=$(ls "$dir/$id".* 2>/dev/null | grep -v "\\.part$" | head -1); fi; ' +
-            '[ -n "$f" ] || exit 1; touch "$f"; ' +
-            'prune "$dir" "$6"; ' +
-            'echo "$f"',
-            "sh", cacheDir, hash(url), url, alt ? "bestaudio/best" : "ba[ext=m4a]/ba/b", Config.youtubeCookies,
-            String(Cache.limitBytes(Config.audioCacheMB))];
+        return Cache.fs(["fetch", cacheDir, hash(url), url, alt ? "bestaudio/best" : "ba[ext=m4a]/ba/b",
+            Config.youtubeCookies, String(Cache.limitBytes(Config.audioCacheMB)), "512K", "--no-playlist"]);
     }
 
     // One download process per track: a new track never reuses the process of
@@ -100,10 +92,10 @@ Singleton {
                 if (root.job !== fetch) return;
                 root.job = null;
                 if (forUri !== root.item?.uri) return;
-                if (code === 0 && out.startsWith("/")) {
+                if (code === 0 && Cache.isPath(out)) {
                     root.status = "ready";
                     if (root.media) {
-                        root.media.source = "file://" + out;
+                        root.media.source = Cache.fileUrl(out);
                         root.media.play();
                     }
                 } else if (!retried && !/DRM protected/i.test(err)) {

@@ -1,0 +1,647 @@
+/* "Listening room at night" (../DESIGN.md): smoked glass over the desktop, the
+   blurred cover as the only light. No hue of its own: --accent, --accent2 and
+   --tint come from the cover. */
+
+@font-face {
+  font-family: "Yeseva One";
+  src: url("./assets/fonts/YesevaOne-Regular.ttf") format("truetype");
+  font-display: block;
+}
+
+:root {
+  --ui: "Segoe UI Variable Text", "Segoe UI", "Adwaita Sans", Inter, system-ui, sans-serif;
+  --display: "Yeseva One", Georgia, serif;
+  --text: rgb(255 255 255 / 1);
+  --text-2: rgb(255 255 255 / 0.66);
+  --text-3: rgb(255 255 255 / 0.42);
+  --hairline: rgb(255 255 255 / 0.1);
+  --accent: #c8b6ff;
+  --accent2: #7fd1ff;
+  --tint: #14121c;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--ui);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.app {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 30% 1fr 30%;
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    "side stage ."
+    "bottom bottom bottom";
+}
+
+/* ---------------------------------------------------------------- field */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Smoke under everything, so the glass never shows the desktop bare. */
+  background: rgb(8 8 12 / 0.35);
+  z-index: 0;
+}
+.backdrop-layer {
+  position: absolute;
+  inset: 0;
+  animation: fade-in 900ms var(--ease-out) both;
+}
+.backdrop-blur,
+.backdrop-sharp {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.backdrop-blur {
+  inset: -15%;
+  filter: blur(70px) saturate(1.5);
+  opacity: 0.55;
+}
+.backdrop-sharp {
+  opacity: 0.2;
+  animation: drift 60s ease-in-out infinite alternate;
+}
+.backdrop-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--tint);
+  opacity: 0.55;
+  transition: background-color 1.2s ease;
+}
+/* The music video: muted, cropped to fill, faded in once frames arrive. Over
+   it the sharp cover steps aside and the tint thins (60% → 22%). */
+.backdrop-video,
+.video-backdrop,
+.video-backdrop video,
+.video-shade {
+  position: absolute;
+  inset: 0;
+}
+.video-backdrop {
+  opacity: 0;
+  transition: opacity 900ms var(--ease-out);
+}
+.backdrop-clip .video-backdrop {
+  opacity: 1;
+}
+.video-backdrop video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.video-shade {
+  background: rgb(0 0 0 / 0.28);
+}
+.backdrop-sharp {
+  transition: opacity 900ms ease;
+}
+.backdrop-clip .backdrop-sharp {
+  opacity: 0;
+}
+.backdrop-tint {
+  transition:
+    background-color 1.2s ease,
+    opacity 900ms ease;
+}
+.backdrop-clip .backdrop-tint {
+  opacity: 0.22;
+}
+
+@keyframes drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.12) translate(-1.5%, -1%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.app > :not(.backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------- window */
+
+.titlebar {
+  position: absolute !important;
+  inset: 0 0 auto 0;
+  height: 40px;
+  z-index: 10 !important;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 10px;
+}
+.titlebar-buttons {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.titlebar:hover .titlebar-buttons {
+  opacity: 1;
+}
+.win-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--text-2);
+}
+.win-btn:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text);
+}
+.win-close:hover {
+  background: rgb(232 17 35 / 0.85);
+}
+
+/* ---------------------------------------------------------------- clock */
+
+.side {
+  grid-area: side;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+}
+.clock {
+  transform: rotateY(16deg);
+  transform-origin: left center;
+}
+.clock-date {
+  font-size: clamp(12px, 1.6vh, 16px);
+  font-weight: 500;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+  margin-left: 4px;
+}
+.clock-time {
+  font-weight: 300;
+  font-size: clamp(56px, 13vh, 150px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  transform: scaleX(0.8) scaleY(1.05);
+  transform-origin: left;
+  color: color-mix(in oklab, white 72%, var(--accent));
+  opacity: 0.85;
+}
+.clock-colon {
+  animation: blink 2s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---------------------------------------------------------------- stage */
+
+.stage-area {
+  grid-area: stage;
+  min-width: 0;
+  position: relative;
+}
+.stage {
+  position: absolute;
+  inset: 8% 0 4% 0;
+}
+
+/* One phrase, laid out letter by letter (Kinetic.tsx moves each letter). A drop
+   shadow lifts the words off the field; for neon it is a glow in the cover
+   colour that pulses with the bass. */
+.kinetic {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--display);
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.55));
+  --bass: 0;
+  --step: 0.8;
+}
+.kinetic-neon {
+  filter: drop-shadow(0 0 calc(10px + var(--bass) * 10px)
+    color-mix(in oklab, var(--accent) calc(70% + var(--bass) * 30%), transparent));
+}
+.letter {
+  position: absolute;
+  white-space: pre;
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+}
+.letter > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.glyph {
+  position: relative !important;
+  /* Unsung: the accent, lightened, at 55%. */
+  color: color-mix(in oklab, color-mix(in oklab, var(--accent) 60%, white) 55%, transparent);
+  transition: color 220ms ease;
+}
+.letter.lit .glyph {
+  color: var(--text);
+}
+.letter.lit.warm .glyph {
+  /* First row of the ball: a warm tint of the cover colour. */
+  color: color-mix(in oklab, color-mix(in oklab, var(--accent) 45%, white) 55%, #ffd65a);
+}
+.kinetic-extrude .glyph {
+  color: color-mix(in oklab, var(--accent) 45%, white);
+}
+.kinetic-extrude .letter.lit .glyph {
+  color: var(--text);
+}
+
+/* Thin depth for every style, so the letters read as raised. */
+.depth {
+  color: rgb(0 0 0 / var(--a));
+  transform: translate(calc(var(--k) * 0.7px), calc(var(--k) * 0.9px));
+}
+/* Extrusion: stacked copies behind the face, deeper on the bass. */
+.extr {
+  color: color-mix(in oklab, var(--accent) calc(38% + var(--shade) * 5%), black);
+  transform: translate(calc(var(--k) * var(--step) * 1px), calc(var(--k) * var(--step) * 1.25px));
+}
+/* Glitch: colour channels pulled apart, wider on kicks. */
+.split {
+  --split: 1.5;
+}
+.split-r {
+  color: rgb(255 38 115 / 0.75);
+  transform: translateX(calc(var(--split) * -1px));
+}
+.split-c {
+  color: rgb(26 230 255 / 0.75);
+  transform: translate(calc(var(--split) * 1px), calc(var(--split) * 0.3px));
+}
+
+.stage-artist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: clamp(15px, 2.2vh, 22px);
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    top 400ms var(--ease-out),
+    opacity 400ms ease;
+}
+.stage-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: clamp(24px, 4.5vh, 52px);
+  color: rgb(255 255 255 / 0.5);
+  animation: fade-in 700ms var(--ease-out) both;
+}
+
+.spectrum {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 56px;
+  z-index: 0 !important;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+/* ---------------------------------------------------------------- transport */
+
+.bottom {
+  grid-area: bottom;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px 24px;
+}
+.glass {
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+}
+.transport {
+  width: min(100%, max(560px, 40%));
+  border-radius: 999px;
+  padding: 8px 18px 8px 10px;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.source-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.source-live .source-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 0 var(--accent);
+  animation: ring 1.8s ease-out infinite;
+}
+@keyframes ring {
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--text-2);
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
+}
+.icon-btn:not(:disabled):hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text);
+}
+.icon-btn:not(:disabled):active {
+  transform: scale(0.92);
+}
+.play-btn {
+  width: 44px;
+  height: 44px;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: 0 0 22px color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.mini-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.08);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.mini-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mini-text {
+  min-width: 0;
+}
+.mini-title,
+.mini-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.mini-artist {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.progress {
+  margin-top: 6px;
+  height: 2px;
+  background: var(--hairline);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+.progress-seekable {
+  cursor: pointer;
+}
+.progress-seekable::before {
+  /* A taller hit area than the 2px line. */
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+.mini-time {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.icon-btn-on {
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- clip chip */
+
+.clip-chip {
+  position: absolute !important;
+  top: 44px;
+  right: 16px;
+  z-index: 12 !important;
+  height: 40px;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--tint) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 260ms ease,
+    transform 260ms var(--ease-out);
+}
+.clip-chip-shown {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.clip-chip-icon {
+  display: grid;
+  color: var(--text-2);
+}
+.spinning {
+  animation: spin 1.6s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.clip-chip-label {
+  margin: 0 6px 0 4px;
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+}
+.icon-btn.small {
+  width: 30px;
+  height: 30px;
+}
+
+/* ---------------------------------------------------------------- menu */
+
+.style-menu {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 14px);
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--tint) 80%, transparent);
+  animation: menu-in 180ms var(--ease-out) both;
+  z-index: 20;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.menu-heading {
+  padding: 8px 12px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-align: left;
+}
+.menu-item:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--text);
+}
+.menu-item-on {
+  color: var(--text);
+}
+.menu-item-on svg {
+  color: var(--accent);
+}
+
+/* ---------------------------------------------------------------- small windows */
+
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 0 1fr 0;
+  }
+  .side {
+    display: none;
+  }
+}
+@media (max-height: 320px) {
+  .stage {
+    inset: 4% 0 0 0;
+  }
+  .bottom {
+    padding-bottom: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

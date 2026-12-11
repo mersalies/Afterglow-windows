@@ -4,9 +4,10 @@ import Quickshell
 
 // Visual tokens (see DESIGN.md). Hues always come from Player's cover palette.
 Singleton {
-    readonly property string font: "Adwaita Sans"
+    readonly property bool windows: Qt.platform.os === "windows"
+    readonly property string font: windows ? "Segoe UI Variable Text" : "Adwaita Sans"
     // Display face for the centre-stage lyrics (bundled, SIL OFL).
-    readonly property string bundledDisplay: displayLoader.status === FontLoader.Ready ? displayLoader.name : "C059"
+    readonly property string bundledDisplay: displayLoader.status === FontLoader.Ready ? displayLoader.name : (windows ? "Georgia" : "C059")
     // The user's pick from the settings, else the bundled face.
     readonly property string display: Config.lyricsFont || bundledDisplay
     // Menu background colour from the cover tint, at the user's menu opacity.

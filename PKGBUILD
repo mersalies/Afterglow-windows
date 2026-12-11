@@ -23,6 +23,7 @@ package() {
     install -Dm755 spotify-auth.py "$pkgdir/usr/share/afterglow/spotify-auth.py"
     install -Dm755 lyrics-ytm.py "$pkgdir/usr/share/afterglow/lyrics-ytm.py"
     install -Dm755 catalog.py "$pkgdir/usr/share/afterglow/catalog.py"
+    install -Dm755 fsutil.py "$pkgdir/usr/share/afterglow/fsutil.py"
     install -Dm644 -t "$pkgdir/usr/share/afterglow/fonts" fonts/YesevaOne-Regular.ttf
     install -Dm644 -t "$pkgdir/usr/share/afterglow/shaders" shaders/edge.frag.qsb shaders/bulge.frag.qsb shaders/clockfill.frag.qsb
     install -Dm644 fonts/OFL.txt "$pkgdir/usr/share/licenses/$pkgname/OFL-YesevaOne.txt"

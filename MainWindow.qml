@@ -13,6 +13,7 @@ FloatingWindow {
     minimumSize: Qt.size(340, 150)
     color: "transparent"
     onClosed: Qt.quit()
+    Component.onCompleted: AppWindow.window = win
 
     BackgroundEffect.blurRegion: Region { item: root }
 
@@ -107,7 +108,9 @@ FloatingWindow {
         // Tint the field with the cover; much lighter over a clip so the footage shows.
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(Player.tint.r, Player.tint.g, Player.tint.b, (video.showing ? 0.22 : coverBackdrop.showing ? 0.3 : 0.6) * win.glass)
+            // The covers view keeps the backdrop brighter: the picture is the point there.
+            readonly property real k: Config.view === "covers" ? 0.5 : 1
+            color: Qt.rgba(Player.tint.r, Player.tint.g, Player.tint.b, (video.showing ? 0.22 : coverBackdrop.showing ? 0.3 : 0.6) * k * win.glass)
             Behavior on color { ColorAnimation { duration: Theme.slow * 2 } }
         }
 
@@ -253,14 +256,36 @@ FloatingWindow {
             readonly property real lyrW: Math.min(400, width * 0.26)
             readonly property bool lyrShown: !floatSide && Config.showLyrics && Player.hasPlayer
                 && (Lyrics.status === "ready" || Lyrics.status === "loading")
-                && width >= (libDocked ? 1240 : 900)
+                && width >= (albums ? 1600 : libDocked ? 1240 : 900)
             readonly property real cx0: libDocked ? m + libW + (lyricsView ? 40 : 16) : m
             readonly property real cx1: lyrShown ? width - m - lyrW - 16 : width - m
             readonly property real panelBottom: search.y - 16
-            property real tilt: floatSide ? 33 : 0
+            // Covers view ("albums" look): one column down the middle of the window
+            // (clock, carousel, dots and round buttons, compact bar), the library
+            // floating and leaning in on the left, as in the lyrics view.
+            readonly property bool albums: !floatSide
+            readonly property real albumsLibRight: libDocked ? dockX + dockW * 0.88 : m
+            readonly property real albumsLyrLeft: lyrShown ? width - m - lyrW - 12 : width - m
+            readonly property real albumsW: Math.max(360, Math.min(width * 0.5, 980,
+                2 * Math.min(width / 2 - albumsLibRight, albumsLyrLeft - width / 2)))
+            readonly property real albumsBarW: Math.max(520, Math.min(760, width * 0.42, albumsW * 1.1))
+            property real tilt: !libDocked ? 0 : albums ? 24 : 33
             Behavior on tilt { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
 
             component Ease: NumberAnimation { duration: 520; easing.type: Easing.OutCubic }
+            // Small round buttons over the covers view's bar.
+            component AlbumsRound: IconButton {
+                size: 34
+                iconSize: 16
+                Rectangle {
+                    z: -1
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: Qt.rgba(0, 0, 0, 0.42)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.2)
+                }
+            }
 
             // Lyrics view geometry, in proportions of the window: list block at ~16% from
             // the left, stage centred, compact search + transport centred at the bottom.
@@ -313,21 +338,20 @@ FloatingWindow {
             readonly property real clockFx: Config["clock" + scene + "X"]
             readonly property real clockFy: Config["clock" + scene + "Y"]
             readonly property bool clockPlaced: clockFx >= 0 && clockFy >= 0
-            readonly property real clockAutoX: stage ? (width - clock.width) / 2
-                : lyricsView ? (libDocked ? dockX : m) + (dockW - clock.width) / 2
-                : cx0 + (cx1 - cx0 - clock.width) / 2
-            readonly property real clockAutoY: stage ? height * 0.012 : lyricsView ? height * 0.03 : m
+            readonly property real clockAutoX: stage || albums ? (width - clock.width) / 2
+                : (libDocked ? dockX : m) + (dockW - clock.width) / 2
+            readonly property real clockAutoY: stage || albums ? height * 0.012 : height * 0.03
             // The docked library hangs under the clock while the lyrics scene keeps it in place.
             readonly property bool libUnderClock: Config.clockShowLyrics && !(Config.clockLyricsX >= 0 && Config.clockLyricsY >= 0)
 
             Clock {
                 id: clock
                 z: Config.clockLayer === "front" ? 48 : 0
-                tall: full.floatSide
+                tall: true
                 accented: full.stage
                 size: (full.stage ? Math.max(60, Math.min(210, full.height * 0.16))
                        : full.lyricsView ? Math.max(60, Math.min(170, full.height * 0.15))
-                                       : Math.max(56, Math.min(170, full.height * 0.15))) * Math.max(0.4, Math.min(2.5, Config.clockScale))
+                                       : Math.max(52, Math.min(150, full.height * 0.12))) * Math.max(0.4, Math.min(2.5, Config.clockScale))
                 x: full.clockPlaced ? full.clockFx * Math.max(0, full.width - width) : full.clockAutoX
                 y: full.clockPlaced ? full.clockFy * Math.max(0, full.height - height) : full.clockAutoY
                 opacity: full.clockShown ? 1 : 0
@@ -340,7 +364,7 @@ FloatingWindow {
                     origin.x: 0
                     origin.y: clock.height / 2
                     axis { x: 0; y: 1; z: 0 }
-                    angle: full.libDocked && !full.clockPlaced && !full.stage ? full.tilt : 0
+                    angle: full.libDocked && !full.clockPlaced && full.lyricsView ? full.tilt : 0
                     distanceToPlane: 1200
                 }
 
@@ -387,27 +411,74 @@ FloatingWindow {
                 Behavior on scale { Ease {} }
 
                 // Loaded only while the covers view is on screen (frees its textures otherwise).
+                // Cards about a quarter of the window high, under the clock while it
+                // stands in its place; the whole column is centred on the window.
                 Loader {
                     id: flow
                     active: coversView.visible
-                    x: full.cx0
-                    width: full.cx1 - full.cx0
-                    // Under the clock while it stands in its place in this view.
-                    y: Config.clockShowCovers && !(Config.clockCoversX >= 0 && Config.clockCoversY >= 0)
-                        ? full.clockAutoY + clock.height + 8 : full.m
-                    height: (lyricLine.visible ? lyricLine.y : search.y) - y - 12
+                    width: full.albumsW
+                    x: (full.width - width) / 2
+                    y: Math.max(full.height * 0.29, Config.clockShowCovers && !(Config.clockCoversX >= 0 && Config.clockCoversY >= 0)
+                        ? full.clockAutoY + clock.height + 4 : full.m)
+                    height: Math.max(170, Math.min(full.height * 0.36, 420 * 1.24 / 0.92))
                     Behavior on x { Ease {} }
                     Behavior on width { Ease {} }
                     sourceComponent: CoverFlow {}
                 }
 
-                // Lyrics enabled but no room for the column: the current line under the covers.
+                // Between the carousel and the bar: where in the carousel you are
+                // (dots), and a few round buttons on the right.
+                Item {
+                    id: albumsRow
+                    x: bar.x + 6
+                    width: bar.width - 12
+                    height: 34
+                    y: bar.y - height - 12
+
+                    Row {
+                        id: albumsDots
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 7
+                        readonly property var deck: flow.item?.go ? flow.item : null
+                        Repeater {
+                            model: Math.min(albumsDots.deck?.items.length ?? 0, 12)
+                            Rectangle {
+                                required property int index
+                                readonly property bool on: index === Math.round(albumsDots.deck?.pos ?? 0)
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: on ? 8 : 5
+                                height: width
+                                radius: width / 2
+                                color: on ? "white" : Qt.rgba(1, 1, 1, 0.4)
+                                Behavior on width { NumberAnimation { duration: Theme.quick } }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -5
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: albumsDots.deck.go(index - albumsDots.deck.target)
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        id: albumsTools
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        AlbumsRound { id: albumsSearch; icon: "search"; tooltip: "Поиск (Q)"; onClicked: builder.show("") }
+                        AlbumsRound { icon: "lyrics"; toggled: Config.showLyrics; tooltip: "Текст песни (L)"; onClicked: Config.showLyrics = !Config.showLyrics }
+                        AlbumsRound { icon: "film"; toggled: Config.videoBackground; tooltip: "Клип на фоне (C)"; onClicked: Config.videoBackground = !Config.videoBackground }
+                    }
+                }
+
+                // Lyrics enabled but no room for the column: the current line under the bar.
                 Item {
                     id: lyricLine
-                    x: full.cx0
-                    width: full.cx1 - full.cx0
+                    x: flow.x
+                    width: flow.width
                     height: 44
-                    y: search.y - height - 10
+                    y: bar.y + bar.height + 14
                     visible: Config.showLyrics && !full.lyrShown && Lyrics.synced && Lyrics.status === "ready"
                     KaraokeLine {
                         anchors.centerIn: parent
@@ -424,7 +495,7 @@ FloatingWindow {
                     x: full.width - full.m - full.lyrW
                     y: full.m
                     width: full.lyrW
-                    height: full.panelBottom - full.m
+                    height: bar.y + bar.height - full.m
                     opacity: full.lyrShown ? 1 : 0
                     visible: opacity > 0.01
                     Behavior on opacity { NumberAnimation { duration: 320 } }
@@ -550,17 +621,21 @@ FloatingWindow {
                 id: library
                 onBuilderRequested: builder.show("")
                 z: 45
-                floating: full.floatSide && full.libDocked
+                floating: full.libDocked
                 // The panel slides over the foot of the digits; on the stage it
-                // stands by itself at the left edge.
+                // stands by itself at the left edge; in the covers view it hangs
+                // level with the carousel, down to the bar.
                 y: full.stage && full.libDocked ? full.height * 0.2
-                    : full.lyricsView && full.libDocked ? (full.libUnderClock ? full.clockAutoY + clock.height * 0.84 : full.clockAutoY) : full.m
-                width: full.floatSide && full.libDocked ? full.dockW : full.libW
-                height: (full.stage && full.libDocked ? full.height - full.m : full.lyricsView && full.libDocked ? bar.y + bar.height : full.panelBottom) - y
+                    : full.lyricsView && full.libDocked ? (full.libUnderClock ? full.clockAutoY + clock.height * 0.84 : full.clockAutoY)
+                    : full.albums && full.libDocked ? flow.y - 24 : full.m
+                width: full.libDocked ? full.dockW : full.libW
+                height: (full.stage && full.libDocked ? full.height - full.m
+                    : full.libDocked ? bar.y + bar.height + (full.albums ? 24 : 0)
+                    : full.albums ? full.height - full.m : full.panelBottom) - y
                 // On the stage it stands close to the covers, its far edge over the first of them.
                 x: !Config.showLibrary ? -width - 40
                     : full.stage && full.libDocked ? Math.max(full.m + 12, full.width / 2 - (stageDeck.item?.cardSize ?? 280) * 1.55 - width * 0.9 + 60)
-                    : full.lyricsView && full.libDocked ? full.dockX : full.m
+                    : full.libDocked ? full.dockX : full.m
                 Behavior on width { Ease {} }
                 opacity: Config.showLibrary ? 1 : 0
                 color: full.narrow ? Qt.rgba(Player.tint.r * 0.7, Player.tint.g * 0.7, Player.tint.b * 0.7, 0.95)
@@ -668,12 +743,15 @@ FloatingWindow {
             Item {
                 id: search
                 readonly property bool open: builder.open
-                readonly property rect spot: stageDeck.item?.searchSpot ?? Qt.rect(0, 0, 44, 44)
-                width: full.stage ? spot.width : full.lyricsView ? bar.width - centreSwitch.width - 10 : Math.min(560, bar.width - 40)
-                x: full.stage ? spot.x : full.lyricsView ? bar.x : bar.x + (bar.width - width) / 2
+                // The stage and the covers view have a round search button instead of a field.
+                readonly property bool round: full.stage || full.albums
+                readonly property rect spot: full.stage ? (stageDeck.item?.searchSpot ?? Qt.rect(0, 0, 44, 44))
+                    : Qt.rect(albumsRow.x + albumsTools.x + albumsSearch.x, albumsRow.y + albumsTools.y + albumsSearch.y, albumsSearch.width, albumsSearch.height)
+                width: round ? spot.width : bar.width - centreSwitch.width - 10
+                x: round ? spot.x : bar.x
                 Behavior on width { Ease {} }
-                y: full.stage ? spot.y : bar.y - height - 12
-                height: full.stage ? spot.height : 44
+                y: round ? spot.y : bar.y - height - 12
+                height: round ? spot.height : 44
             }
 
             // What the centre shows: lyrics, cards, or cards only while the mouse moves.
@@ -696,16 +774,19 @@ FloatingWindow {
             TransportBar {
                 id: bar
                 z: 46
-                compact: full.floatSide
+                compact: true
                 // On the stage the bar is gone; it stays where the stage's own row
                 // of controls is, so the menus still open from the right place.
                 opacity: full.stage ? 0 : 1
                 visible: opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: 300 } }
                 readonly property real stageY: stageDeck.item?.rowY ?? full.height - 70
-                width: full.stage ? (stageDeck.item?.rowW ?? 560) : full.lyricsView ? Math.max(560, Math.min(800, full.width * 0.42)) : full.width - full.m * 2
-                x: (full.floatSide ? (full.width - width) / 2 : full.m) + full.barLay.x * full.width
-                y: (full.stage ? stageY : full.height - height - (full.lyricsView ? Math.max(full.m, full.height * 0.11) : full.m)) + full.barLay.y * full.height
+                width: full.stage ? (stageDeck.item?.rowW ?? 560) : full.lyricsView ? Math.max(560, Math.min(800, full.width * 0.42)) : full.albumsBarW
+                x: (full.width - width) / 2 + full.barLay.x * full.width
+                // Covers view: just under the carousel, leaving room for the dots row.
+                y: (full.stage ? stageY
+                    : full.albums ? Math.min(full.height - height - full.m, flow.y + flow.height + 58)
+                    : full.height - height - Math.max(full.m, full.height * 0.11)) + full.barLay.y * full.height
                 Behavior on y { Ease {} }
                 onSourceClicked: menu.open = !menu.open
                 onStyleClicked: styleMenu.open = !styleMenu.open
@@ -731,7 +812,7 @@ FloatingWindow {
                 dockY: search.y
                 dockW: search.width
                 dockH: search.height
-                dockHidden: full.stage
+                dockHidden: search.round
             }
 
             // Settings and glow menus open at the right edge of the window, just

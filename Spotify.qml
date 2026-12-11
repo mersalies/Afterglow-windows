@@ -486,7 +486,9 @@ Singleton {
     function launchAndPlay(body, uri) {
         say("Запускаю Spotify…");
         waiting = { body, uri, tries: 0, ticket: playTicket };
-        launch.running = true;
+        // Windows: the Spotify app registers the spotify: scheme, which starts it.
+        if (Qt.platform.os === "windows") Qt.openUrlExternally("spotify:");
+        else launch.running = true;
         devicePoll.restart();
     }
     Process {

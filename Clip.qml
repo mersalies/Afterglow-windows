@@ -149,16 +149,9 @@ Singleton {
     // ---- Download into the cache (or reuse), then play from disk
 
     function fetchCommand(id) {
-        return ["sh", "-c", Cache.pruneFn +
-            'dir="$1"; id="$2"; vid="$6"; mkdir -p "$dir"; ' +
-            'f=$(ls "$dir/$id".* 2>/dev/null | grep -v "\\.part$" | head -1); ' +
-            'if [ -z "$f" ]; then yt-dlp --no-warnings -q ${4:+--cookies-from-browser "$4"} -N 8 --http-chunk-size 2M -f "$3" -o "$dir/$id.%(ext)s" "https://www.youtube.com/watch?v=$vid" || exit 1; ' +
-            'f=$(ls "$dir/$id".* 2>/dev/null | grep -v "\\.part$" | head -1); fi; ' +
-            '[ -n "$f" ] || exit 1; touch "$f"; ' +
-            'prune "$dir" "$5"; ' +
-            'echo "$f"',
-            "sh", clipsDir, quality === 480 ? id : id + "-" + quality, format, Config.youtubeCookies,
-            String(Cache.limitBytes(Config.clipCacheMB)), id];
+        return Cache.fs(["fetch", clipsDir, quality === 480 ? id : id + "-" + quality,
+            "https://www.youtube.com/watch?v=" + id, format, Config.youtubeCookies,
+            String(Cache.limitBytes(Config.clipCacheMB)), "2M"]);
     }
 
     function use(c) {
@@ -191,8 +184,8 @@ Singleton {
                 Qt.callLater(fetch.destroy);
                 if (root.fetchJob !== fetch) return;
                 root.fetchJob = null;
-                if (code === 0 && out.startsWith("/")) {
-                    root.streamUrl = "file://" + out;
+                if (code === 0 && Cache.isPath(out)) {
+                    root.streamUrl = Cache.fileUrl(out);
                     root.status = "ready";
                 } else {
                     root.status = "none";
@@ -257,14 +250,13 @@ Singleton {
                 if (!t) return;
                 const best = root.rank(root.parse(text), t.artist, t.title, t.length || 0)[0];
                 const k = root.keyFor(t.artist, t.title);
+                // Nothing good (or the search failed): leave the track alone. Only the
+                // user's "no clip" is remembered; a remembered "none" here would stop
+                // the track from ever being searched again when it plays.
                 if (root.good(best)) {
                     root.remember(k, best);
                     prefetchFetch.command = root.fetchCommand(best.id);
                     prefetchFetch.running = true;
-                } else {
-                    const picks = Object.assign({}, cache.picks);
-                    picks[k] = { none: true };
-                    cache.picks = picks;
                 }
             }
         }
