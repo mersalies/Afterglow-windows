@@ -45,6 +45,12 @@ foreach ($p in "$env:ProgramFiles\CMake\bin", "$env:LOCALAPPDATA\Microsoft\WinGe
     if ((Test-Path $p) -and ($env:PATH -notlike "*$p*")) { $env:PATH = "$p;$env:PATH" }
 }
 $generator = if (Get-Command ninja -ErrorAction SilentlyContinue) { 'Ninja' } else { 'NMake Makefiles' }
+# An existing build folder keeps the generator it was configured with.
+$cache = Join-Path $build 'CMakeCache.txt'
+if (Test-Path $cache) {
+    $line = Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=(.+)$' | Select-Object -First 1
+    if ($line) { $generator = $line.Matches[0].Groups[1].Value }
+}
 
 cmake -S $here -B $build -G $generator "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$Qt"
 if ($LASTEXITCODE) { throw 'cmake configure failed' }

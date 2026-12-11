@@ -41,6 +41,8 @@ QVariantList QuickshellGlobal::screens() const
 
 QString QuickshellGlobal::clipboardText() const { return QGuiApplication::clipboard()->text(); }
 void QuickshellGlobal::setClipboardText(const QString &t) { QGuiApplication::clipboard()->setText(t); }
+void QuickshellGlobal::customFrame(QObject *window) const { WinEffects::useCustomFrame(qobject_cast<QWindow *>(window)); }
+
 QString QuickshellGlobal::env(const QString &name) const { return qEnvironmentVariable(name.toUtf8().constData()); }
 
 // ---- ShellScope

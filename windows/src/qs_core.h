@@ -40,6 +40,8 @@ public:
     Q_INVOKABLE QString shellPath(const QString &rel) const { return m_shellDir + QLatin1Char('/') + rel; }
     Q_INVOKABLE void reload(bool) {}
     Q_INVOKABLE void inhibitReloadPopup() {}
+    // Windows only: no system title bar on this window (see WinEffects::useCustomFrame).
+    Q_INVOKABLE void customFrame(QObject *window) const;
 
 Q_SIGNALS:
     void screensChanged();
